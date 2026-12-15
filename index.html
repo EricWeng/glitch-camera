@@ -38,7 +38,7 @@ button:disabled{opacity:.45}
   box-shadow:0 0 0 1px #4c5156,0 1px 0 2px #ffffffa0}
 #finder::after{content:"";position:absolute;inset:0;border-radius:7px;pointer-events:none;box-shadow:inset 0 3px 9px #000}
 #view,#shot,#clip{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-#rec{position:absolute;top:10px;left:10px;background:#c21d10;color:#fff;border-radius:4px;padding:4px 8px;
+#rec{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:3;background:#c21d10;color:#fff;border-radius:4px;padding:4px 8px;
   font-variant-numeric:tabular-nums}
 #lang{position:absolute;top:2px;right:4px;z-index:2;display:flex}
 #lang button{width:40px;height:44px;display:grid;place-items:center}
@@ -49,6 +49,22 @@ button:disabled{opacity:.45}
 #source button:disabled{display:none}
 #source span{padding:5px 10px;border-radius:4px;background:#08090acc;color:#dfe3e6}
 #source button:active span{background:var(--plate);color:var(--ink)}
+#memBtn{position:absolute;top:2px;left:4px;z-index:3;height:44px;display:grid;place-items:center}
+#memBtn span{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:4px;background:#08090acc;color:#dfe3e6}
+#memBtn span::after{content:"";width:0;height:0;border:4px solid transparent;border-top:5px solid currentColor;margin-top:4px}
+#memBtn[aria-expanded=true] span{background:var(--plate);color:var(--ink)}
+#memBtn[aria-expanded=true] span::after{border-top-color:transparent;border-bottom:5px solid currentColor;margin:-4px 0 0}
+#memPanel{position:absolute;left:8px;right:8px;top:48px;z-index:3;display:grid;grid-template-columns:auto repeat(4,1fr);
+  gap:6px;align-items:center;padding:8px;border-radius:8px;color:#f1f3f4;
+  background:var(--grain),linear-gradient(#4a5056f2,#2c3034f2);
+  box-shadow:inset 0 1px 0 #8f969c,0 0 0 1px #0d0f10,0 6px 16px #000a}
+#memPanel .lbl{padding-right:4px;white-space:nowrap}
+#memPanel .key{min-height:40px;position:relative}
+#memPanel .key:disabled{opacity:.35}
+.slot::before{content:"";position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:#7b8186;
+  box-shadow:inset 0 1px 1px #000}
+.slot.full::before{background:var(--lit);box-shadow:0 0 6px 1px var(--lit)}
+#memNote{grid-column:1/-1;margin:0;font-weight:400;font-size:12px;color:#c9ced2;min-height:1.3em}
 #start .row{justify-content:center;gap:10px}
 #start{position:absolute;inset:0;background:#08090a;border-radius:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:14px;padding:48px 20px 12px;color:#dfe3e6;text-align:center;font-weight:400;font-size:15px}
@@ -134,6 +150,14 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
       <button data-lang="zh" lang="zh-Hant" aria-label="中文"><span>中</span></button>
       <button data-lang="ja" lang="ja" aria-label="日本語"><span>日</span></button>
       <button data-lang="en" lang="en" aria-label="English"><span>EN</span></button>
+    </div>
+    <button id="memBtn" aria-expanded="false" aria-controls="memPanel" hidden><span data-t="mem">記憶</span></button>
+    <div id="memPanel" role="group" hidden>
+      <span class="lbl" data-t="load">叫出</span>
+      <button class="key slot">1</button><button class="key slot">2</button><button class="key slot">3</button><button class="key slot">4</button>
+      <span class="lbl" data-t="saveTo">存到</span>
+      <button class="key put">1</button><button class="key put">2</button><button class="key put">3</button><button class="key put">4</button>
+      <p id="memNote" role="status"></p>
     </div>
     <div id="source" hidden>
       <button id="toCam" hidden><span data-t="toCam">回到相機</span></button>
@@ -293,7 +317,7 @@ let recorder = null, recStart = 0, result = null, resultUrl = '', busy = false;
 const TEXT = {
   zh: {html:'zh-Hant', title:'短路相機',
     bend:'色偏', tear:'撕裂', smear:'拖線', bits:'位元', noise:'雜訊', ghost:'殘影', roll:'滾動', solar:'反轉',
-    go:'開啟相機', pick:'匯入圖片', toCam:'回到相機', badImage:'這張圖片打不開，請換一張。', flash:'畫面會快速閃動，對閃光敏感的人請避免使用。',
+    mem:'記憶', load:'叫出', saveTo:'存到', memHint:'「存到」會覆蓋那一格。', saved:'已把目前設定存到 {n}', loaded:'已叫出 {n}', aLoad:'叫出設定 {n}', aEmpty:'設定 {n}（空）', aPut:'把目前設定存到 {n}', noStore:'這個瀏覽器無法保存設定（可能是私密瀏覽）。',go:'開啟相機', pick:'匯入圖片', toCam:'回到相機', badImage:'這張圖片打不開，請換一張。', flash:'畫面會快速閃動，對閃光敏感的人請避免使用。',
     amt:'強度', spd:'速度', auto:'自動亂跳', rewire:'重新接線', zap:'按住短路',
     mode:'切到錄影', modePhoto:'切到拍照', flip:'換鏡頭', discard:'丟掉', save:'儲存', rec:'錄影',
     aPhoto:'拍照', aRec:'開始錄影', aStop:'停止錄影', aView:'相機畫面', aShot:'剛拍的照片',
@@ -304,7 +328,7 @@ const TEXT = {
     noRec:'這個瀏覽器不支援錄影，請把 iOS 更新到 14.5 以上。', recFail:'無法開始錄影。', noGL:'特效無法啟動，這個瀏覽器可能不支援 WebGL。'},
   ja: {html:'ja', title:'グリッチカメラ',
     bend:'色ズレ', tear:'裂け', smear:'流れ', bits:'ビット', noise:'ノイズ', ghost:'残像', roll:'ロール', solar:'反転',
-    go:'カメラを起動', pick:'画像を選ぶ', toCam:'カメラに戻る', badImage:'この画像を開けません。別の画像を選んでください。', flash:'画面が激しく点滅します。光の刺激に敏感な方は使用をお控えください。',
+    mem:'メモリー', load:'呼出', saveTo:'保存', memHint:'「保存」はその番号を上書きします。', saved:'今の設定を {n} に保存しました', loaded:'{n} を呼び出しました', aLoad:'設定 {n} を呼び出す', aEmpty:'設定 {n}（空き）', aPut:'今の設定を {n} に保存', noStore:'このブラウザでは設定を保存できません（プライベートブラウズの可能性があります）。',go:'カメラを起動', pick:'画像を選ぶ', toCam:'カメラに戻る', badImage:'この画像を開けません。別の画像を選んでください。', flash:'画面が激しく点滅します。光の刺激に敏感な方は使用をお控えください。',
     amt:'強さ', spd:'速さ', auto:'自動で暴走', rewire:'配線替え', zap:'押してショート',
     mode:'動画へ', modePhoto:'写真へ', flip:'カメラ切替', discard:'破棄', save:'保存', rec:'録画',
     aPhoto:'写真を撮る', aRec:'録画を開始', aStop:'録画を停止', aView:'カメラ映像', aShot:'撮影した写真',
@@ -315,7 +339,7 @@ const TEXT = {
     noRec:'このブラウザは録画に対応していません。iOSを14.5以降に更新してください。', recFail:'録画を開始できませんでした。', noGL:'エフェクトを起動できません。このブラウザはWebGLに対応していない可能性があります。'},
   en: {html:'en', title:'Short Circuit Camera',
     bend:'Color', tear:'Tear', smear:'Smear', bits:'Bits', noise:'Noise', ghost:'Ghost', roll:'Roll', solar:'Invert',
-    go:'Start camera', pick:'Import image', toCam:'Back to camera', badImage:'This image could not be opened. Choose another one.', flash:'The picture flashes rapidly. Avoid this if you are sensitive to flashing light.',
+    mem:'Presets', load:'Load', saveTo:'Save', memHint:'Save overwrites that slot.', saved:'Saved current settings to {n}', loaded:'Loaded {n}', aLoad:'Load preset {n}', aEmpty:'Preset {n} (empty)', aPut:'Save current settings to {n}', noStore:'This browser cannot keep presets (it may be in private browsing).',go:'Start camera', pick:'Import image', toCam:'Back to camera', badImage:'This image could not be opened. Choose another one.', flash:'The picture flashes rapidly. Avoid this if you are sensitive to flashing light.',
     amt:'Amount', spd:'Speed', auto:'Auto glitch', rewire:'Rewire', zap:'Hold to short',
     mode:'Video', modePhoto:'Photo', flip:'Flip', discard:'Discard', save:'Save', rec:'REC',
     aPhoto:'Take photo', aRec:'Start recording', aStop:'Stop recording', aView:'Camera view', aShot:'Photo you just took',
@@ -337,7 +361,7 @@ function applyLang() {
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T(e.dataset.t); });
   document.querySelectorAll('#lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
   $('view').setAttribute('aria-label', T('aView')); $('shot').alt = T('aShot');
-  setMsg(msgKey); modeUi();
+  setMsg(msgKey); modeUi(); memUi();
 }
 function modeUi() {
   $('mode').textContent = T(videoMode ? 'modePhoto' : 'mode');
@@ -363,11 +387,45 @@ for (const key of FX) {
 function setFx(key, value) { on[key] = value; switches[key].setAttribute('aria-checked', value); }
 
 $('rewire').onclick = () => { seed = Math.random() * 90 + 1; };
-$('auto').onclick = () => { auto = !auto; $('auto').setAttribute('aria-pressed', auto); };
+$('auto').onclick = () => setAuto(!auto);
+function setAuto(v) { auto = v; $('auto').setAttribute('aria-pressed', v); }
 const hold = v => e => { e.preventDefault(); zap = v; $('zap').classList.toggle('held', !!v); };
 $('zap').addEventListener('pointerdown', hold(1));
 for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('zap').addEventListener(e, hold(0));
 $('zap').addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- 記憶設定 ---------- */
+let presets = [], memNote = '';
+try { presets = JSON.parse(localStorage.getItem('presets')) || []; } catch {}
+const loads = [...document.querySelectorAll('.slot')], puts = [...document.querySelectorAll('.put')];
+const fill = (k, n) => T(k).replace('{n}', n);
+function memUi() {
+  loads.forEach((b, i) => {
+    b.disabled = !presets[i]; b.classList.toggle('full', !!presets[i]);
+    b.setAttribute('aria-label', fill(presets[i] ? 'aLoad' : 'aEmpty', i + 1));
+  });
+  puts.forEach((b, i) => b.setAttribute('aria-label', fill('aPut', i + 1)));
+  $('memPanel').setAttribute('aria-label', T('mem'));
+  $('memNote').textContent = memNote || T('memHint');
+}
+function memOpen(v) {
+  $('memPanel').hidden = !v; $('memBtn').setAttribute('aria-expanded', v);
+  memNote = ''; memUi();
+}
+$('memBtn').onclick = () => memOpen($('memPanel').hidden);
+$('view').addEventListener('click', () => memOpen(false));
+loads.forEach((b, i) => b.onclick = () => {
+  const p = presets[i]; if (!p) return;
+  for (const k of FX) setFx(k, !!p.on[k]);
+  $('amt').value = p.amt; $('spd').value = p.spd; seed = p.seed; setAuto(!!p.auto);
+  memNote = fill('loaded', i + 1); memUi();
+});
+puts.forEach((b, i) => b.onclick = () => {
+  presets[i] = {on: {...on}, amt: +$('amt').value, spd: +$('spd').value, seed, auto};
+  try { localStorage.setItem('presets', JSON.stringify(presets)); memNote = fill('saved', i + 1); }
+  catch { memNote = T('noStore'); }
+  memUi();
+});
 
 /* ---------- WebGL ---------- */
 const canvas = $('view');
@@ -480,6 +538,7 @@ async function openCamera() {
 }
 function sourceUi(ready) {
   $('start').hidden = ready; $('source').hidden = !ready;
+  $('memBtn').hidden = !ready; if (!ready) memOpen(false);
   $('toCam').hidden = !still;
   $('shutter').disabled = !ready;
   $('flip').disabled = !ready || !!still;
