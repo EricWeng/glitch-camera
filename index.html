@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="短路相機">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="theme-color" content="#b9bdb2">
+<meta name="theme-color" content="#ced2d5">
 <title>短路相機</title>
 <meta name="description" content="在手機瀏覽器裡模擬電路改造相機的故障畫面。八種雜訊特效任意疊加，即時預覽、拍照、錄影，免安裝。">
 <meta property="og:title" content="短路相機">
@@ -15,68 +15,108 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ericweng.github.io/glitch-camera/">
 <style>
+:root{--ink:#191c1f;--lit:#ffb22e;
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='256'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .85' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .11 0 0 0 0 .12 1.1 0 0 0 -.43'/%3E%3C/filter%3E%3Crect width='512' height='256' filter='url(%23f)'/%3E%3C/svg%3E");
+  --plate:linear-gradient(#f4f6f7,#c3c8cc 48%,#a9afb4 52%,#d3d7da)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
-body{background:#b9bdb2;color:#23261f;font:600 13px/1.3 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+body{background:var(--grain),linear-gradient(100deg,#b4babe,#e3e6e8 30%,#bcc1c5 55%,#d9dcde 78%,#a2a8ad);color:var(--ink);
+  font:600 13px/1.3 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
   -webkit-user-select:none;user-select:none;touch-action:manipulation}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
-button:focus-visible,input:focus-visible{outline:3px solid #1746a2;outline-offset:2px}
-button:disabled{opacity:.4}
+button:focus-visible,input:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+button:disabled{opacity:.45}
 
 #app{height:100dvh;display:flex;flex-direction:column;gap:12px;
   padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px)
           calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px)}
-#finder{position:relative;flex:1;min-height:0;background:#0d0f0c;border-radius:10px;overflow:hidden;
-  box-shadow:inset 0 0 0 3px #23261f}
+
+/* 觀景窗：鋼製斜邊框 */
+#finder{position:relative;flex:1;min-height:0;background:#08090a;border-radius:12px;overflow:hidden;
+  border:5px solid;border-color:#6d7378 #8d9398 #f2f4f5 #7c8287;
+  box-shadow:0 0 0 1px #4c5156,0 1px 0 2px #ffffffa0}
+#finder::after{content:"";position:absolute;inset:0;border-radius:7px;pointer-events:none;box-shadow:inset 0 3px 9px #000}
 #view,#shot,#clip{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-#rec{position:absolute;top:12px;left:12px;background:#c8321f;color:#fff;border-radius:4px;padding:4px 8px;
+#rec{position:absolute;top:10px;left:10px;background:#c21d10;color:#fff;border-radius:4px;padding:4px 8px;
   font-variant-numeric:tabular-nums}
-#lang{position:absolute;top:4px;right:6px;z-index:2;display:flex}
+#lang{position:absolute;top:2px;right:4px;z-index:2;display:flex}
 #lang button{width:40px;height:44px;display:grid;place-items:center}
-#lang span{min-width:32px;padding:5px 4px;border-radius:4px;background:#0d0f0ccc;color:#e4e7dc;text-align:center}
-#lang [aria-pressed=true] span{background:#f0c419;color:#23261f}
+#lang span{min-width:32px;padding:5px 4px;border-radius:4px;background:#08090acc;color:#dfe3e6;text-align:center}
+#lang [aria-pressed=true] span{background:var(--plate);color:var(--ink)}
 #start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:14px;padding:52px 24px 16px;color:#e4e7dc;text-align:center;font-weight:400;font-size:15px}
-#start button{background:#f0c419;color:#23261f;font-weight:700;font-size:17px;padding:14px 28px;border-radius:8px}
+  gap:14px;padding:48px 20px 12px;color:#dfe3e6;text-align:center;font-weight:400;font-size:15px}
+#start button{background:var(--plate);color:var(--ink);font-weight:700;font-size:17px;padding:14px 28px;border-radius:8px;
+  box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 #7b8186,0 0 0 1px #000}
+#start button:active{background:linear-gradient(#a9afb4,#d3d7da)}
 #msg{color:#ffb4a6;max-width:32em}
 #msg:empty{display:none}
 
 #panel{display:flex;flex-direction:column;gap:12px;flex:none}
-#dip{background:#c8321f;border-radius:6px;padding:8px 6px;display:grid;grid-template-columns:repeat(8,1fr);gap:3px;
-  box-shadow:inset 0 -3px 0 #96200f}
-.sw{display:flex;flex-direction:column;align-items:center;gap:5px;color:#fff;font-size:12px;white-space:nowrap}
-.sw i{position:relative;width:26px;height:46px;background:#5f1409;border-radius:3px}
-.sw i::after{content:"";position:absolute;left:3px;right:3px;height:20px;top:23px;background:#f3f1e8;border-radius:2px;
-  transition:top .09s}
-.sw[aria-checked=true] i::after{top:3px;background:#f0c419}
+
+/* 開關列：槍灰色陽極處理面板，撥桿旁有指示燈 */
+#dip{background:var(--grain),linear-gradient(#4a5056,#2c3034);border-radius:8px;padding:8px 6px;
+  display:grid;grid-template-columns:repeat(8,1fr);gap:3px;
+  box-shadow:inset 0 1px 0 #8f969c,inset 0 -1px 0 #0d0f10,0 0 0 1px #17191b,0 1px 0 2px #ffffff90}
+.sw{display:flex;flex-direction:column;align-items:center;gap:5px;color:#f1f3f4;font-size:12px;white-space:nowrap}
+.sw::before{content:"";width:7px;height:7px;border-radius:50%;background:#121416;box-shadow:0 0 0 1px #0a0b0c,0 1px 0 1px #6b7278}
+.sw[aria-checked=true]::before{background:var(--lit);box-shadow:0 0 0 1px #0a0b0c,0 0 7px 1px var(--lit)}
+.sw i{position:relative;width:26px;height:44px;background:#0c0d0e;border-radius:5px;
+  box-shadow:inset 0 2px 4px #000,0 1px 0 #7a8187}
+.sw i::after{content:"";position:absolute;left:3px;right:3px;height:21px;top:20px;border-radius:3px;
+  background:repeating-linear-gradient(#0000 0 2px,#0000004d 2px 3px) center/100% 9px no-repeat,
+    linear-gradient(#fbfcfc,#b9bfc3 45%,#858c92 55%,#ced2d5);
+  box-shadow:0 2px 3px #000;transition:top .09s}
+.sw[aria-checked=true] i::after{top:3px}
+
 .row{display:flex;align-items:center;gap:12px}
-.knob{flex:1;min-width:0;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.knob{flex:1;min-width:0;display:flex;align-items:center;gap:8px;white-space:nowrap;text-shadow:0 1px 0 #ffffffa0}
 input[type=range]{flex:1;min-width:0;height:32px;margin:0;-webkit-appearance:none;appearance:none;background:none}
-input[type=range]::-webkit-slider-runnable-track{height:6px;background:#23261f;border-radius:3px}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:28px;margin-top:-11px;background:#f3f1e8;
-  border:2px solid #23261f;border-radius:4px}
-.key{flex:1;min-height:44px;background:#dfe1d8;border-radius:6px;box-shadow:0 3px 0 #868b7d;white-space:nowrap}
-.key:active,.key.held,.key[aria-pressed=true]{transform:translateY(3px);box-shadow:none;background:#f0c419}
+input[type=range]::-webkit-slider-runnable-track{height:7px;background:linear-gradient(#0c0d0e,#3a3f44);border-radius:4px;
+  box-shadow:0 1px 0 #fff}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:30px;margin-top:-11.5px;border-radius:4px;
+  background:linear-gradient(90deg,#0000 10px,#191c1f 10px 12px,#0000 12px),
+    repeating-linear-gradient(90deg,#0000 0 2px,#00000026 2px 3px),var(--plate);
+  border:1px solid #4c5156;box-shadow:inset 0 1px 0 #fff,0 2px 4px #0000007a}
+
+/* 按鍵：切削鋁 */
+.key{flex:1;min-height:44px;border-radius:7px;white-space:nowrap;background:var(--grain),linear-gradient(#f3f5f6,#b5bbc0);
+  text-shadow:0 1px 0 #ffffffb0;
+  box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 #868d92,0 0 0 1px #5a6066,0 3px 4px #0000005c}
+.key:active,.key.held,.key[aria-pressed=true]{transform:translateY(1px);background:linear-gradient(#1d2023,#33383c);
+  color:var(--lit);text-shadow:0 0 8px #ffb22e80;box-shadow:inset 0 2px 5px #000,0 0 0 1px #5a6066,0 1px 0 1px #ffffffa0}
 #bottom{justify-content:space-between}
 #bottom .key{flex:0 0 76px}
-#shutter{width:72px;height:72px;border-radius:50%;background:#23261f;border:5px solid #f3f1e8;box-shadow:0 0 0 3px #23261f;flex:none}
-#shutter.video{background:#c8321f}
-#shutter.on{border-radius:14px}
-#shutter:active{transform:scale(.94)}
 
-#review{position:fixed;inset:0;background:#0d0f0c;display:flex;flex-direction:column;z-index:5;
+/* 快門：鍍鉻外圈，車床紋按鈕 */
+#shutter{position:relative;width:76px;height:76px;border-radius:50%;flex:none;
+  background:conic-gradient(from 20deg,#fff,#7d848a 12%,#eceff0 24%,#6c7379 38%,#fff 50%,#868d93 63%,#f3f5f6 76%,#70777d 88%,#fff);
+  box-shadow:0 0 0 1px #3d4246,0 3px 7px #00000080}
+#shutter::before{content:"";position:absolute;inset:9px;border-radius:50%;transition:inset .12s,border-radius .12s;
+  background:repeating-radial-gradient(circle,#ffffff1f 0 1px,#0000001f 1px 2.5px),
+    conic-gradient(from 60deg,#d9dde0,#8f969b 15%,#dfe2e4 28%,#8a9196 45%,#d9dde0 55%,#8f969b 68%,#e4e7e9 80%,#8d9499 92%,#d9dde0);
+  box-shadow:0 0 0 2px #1a1d1f,inset 0 1px 2px #fff}
+#shutter.video::before{background:repeating-radial-gradient(circle,#ffffff1a 0 1px,#0000001f 1px 2.5px),
+    conic-gradient(from 60deg,#e8402e,#a31409 15%,#ec4a38 28%,#9c1208 45%,#e8402e 55%,#a31409 68%,#f05441 80%,#a01409 92%,#e8402e);
+  box-shadow:0 0 0 2px #1a1d1f,inset 0 1px 2px #ffb3a8}
+#shutter.on{background:#1a1d1f;box-shadow:0 0 0 1px #3d4246,0 0 0 4px #c3c8cc,0 0 0 5px #3d4246}
+#shutter.on::before{inset:22px;border-radius:6px;box-shadow:0 0 12px #ff4a35}
+#shutter:active{transform:scale(.95)}
+
+#review{position:fixed;inset:0;background:#0b0c0d;display:flex;flex-direction:column;z-index:5;
   padding:env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 14px)}
 #review .pic{position:relative;flex:1;min-height:0;margin-bottom:14px}
-#hint{color:#e4e7dc;font-weight:400;text-align:center;margin:0 0 12px}
+#hint{color:#dfe3e6;font-weight:400;text-align:center;margin:0 0 12px}
 
 @media (orientation:landscape) and (max-height:560px){
   #app{flex-direction:row}
-  #panel{width:330px;justify-content:center;gap:10px}
+  #panel{width:330px;justify-content:center;gap:9px}
   #shutter{width:60px;height:60px}
-  .sw i{height:38px}.sw i::after{height:16px;top:19px}
+  #shutter::before{inset:7px}
+  #shutter.on::before{inset:17px}
+  .sw i{height:36px}.sw i::after{height:17px;top:16px}
 }
-@media (prefers-reduced-motion:reduce){.sw i::after{transition:none}}
+@media (prefers-reduced-motion:reduce){.sw i::after,#shutter::before{transition:none}}
 </style>
 </head>
 <body>
