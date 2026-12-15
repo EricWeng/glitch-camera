@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="短路相機">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#b9bdb2">
+<title>短路相機</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:#b9bdb2;color:#23261f;font:600 13px/1.3 -apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+  -webkit-user-select:none;user-select:none;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #1746a2;outline-offset:2px}
+button:disabled{opacity:.4}
+
+#app{height:100dvh;display:flex;flex-direction:column;gap:12px;
+  padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px)
+          calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px)}
+#finder{position:relative;flex:1;min-height:0;background:#0d0f0c;border-radius:10px;overflow:hidden;
+  box-shadow:inset 0 0 0 3px #23261f}
+#view,#shot,#clip{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#rec{position:absolute;top:12px;left:12px;background:#c8321f;color:#fff;border-radius:4px;padding:4px 8px;
+  font-variant-numeric:tabular-nums}
+#start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:14px;padding:24px;color:#e4e7dc;text-align:center;font-weight:400;font-size:15px}
+#start button{background:#f0c419;color:#23261f;font-weight:700;font-size:17px;padding:14px 28px;border-radius:8px}
+#msg{color:#ffb4a6;max-width:32em}
+#msg:empty{display:none}
+
+#panel{display:flex;flex-direction:column;gap:12px;flex:none}
+#dip{background:#c8321f;border-radius:6px;padding:8px 6px;display:grid;grid-template-columns:repeat(8,1fr);gap:3px;
+  box-shadow:inset 0 -3px 0 #96200f}
+.sw{display:flex;flex-direction:column;align-items:center;gap:5px;color:#fff;font-size:12px;white-space:nowrap}
+.sw i{position:relative;width:26px;height:46px;background:#5f1409;border-radius:3px}
+.sw i::after{content:"";position:absolute;left:3px;right:3px;height:20px;top:23px;background:#f3f1e8;border-radius:2px;
+  transition:top .09s}
+.sw[aria-checked=true] i::after{top:3px;background:#f0c419}
+.row{display:flex;align-items:center;gap:12px}
+.knob{flex:1;min-width:0;display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{flex:1;min-width:0;height:32px;margin:0;-webkit-appearance:none;appearance:none;background:none}
+input[type=range]::-webkit-slider-runnable-track{height:6px;background:#23261f;border-radius:3px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:28px;margin-top:-11px;background:#f3f1e8;
+  border:2px solid #23261f;border-radius:4px}
+.key{flex:1;min-height:44px;background:#dfe1d8;border-radius:6px;box-shadow:0 3px 0 #868b7d;white-space:nowrap}
+.key:active,.key.held,.key[aria-pressed=true]{transform:translateY(3px);box-shadow:none;background:#f0c419}
+#bottom{justify-content:space-between}
+#bottom .key{flex:0 0 76px}
+#shutter{width:72px;height:72px;border-radius:50%;background:#23261f;border:5px solid #f3f1e8;box-shadow:0 0 0 3px #23261f;flex:none}
+#shutter.video{background:#c8321f}
+#shutter.on{border-radius:14px}
+#shutter:active{transform:scale(.94)}
+
+#review{position:fixed;inset:0;background:#0d0f0c;display:flex;flex-direction:column;z-index:5;
+  padding:env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 14px)}
+#review .pic{position:relative;flex:1;min-height:0;margin-bottom:14px}
+#hint{color:#e4e7dc;font-weight:400;text-align:center;margin:0 0 12px}
+
+@media (orientation:landscape) and (max-height:560px){
+  #app{flex-direction:row}
+  #panel{width:330px;justify-content:center;gap:10px}
+  #shutter{width:60px;height:60px}
+  .sw i{height:38px}.sw i::after{height:16px;top:19px}
+}
+@media (prefers-reduced-motion:reduce){.sw i::after{transition:none}}
+</style>
+</head>
+<body>
+<main id="app">
+  <div id="finder">
+    <canvas id="view" aria-label="相機畫面"></canvas>
+    <div id="rec" hidden>錄影 0:00</div>
+    <div id="start">
+      <button id="go">開啟相機</button>
+      <div>畫面會快速閃動，對閃光敏感的人請避免使用。</div>
+      <div id="msg" role="alert"></div>
+    </div>
+  </div>
+  <div id="panel">
+    <div id="dip"></div>
+    <div class="row">
+      <label class="knob">強度<input id="amt" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+      <label class="knob">速度<input id="spd" type="range" min="0" max="1" step="0.01" value="0.4"></label>
+    </div>
+    <div class="row">
+      <button class="key" id="auto" aria-pressed="false">自動亂跳</button>
+      <button class="key" id="rewire">重新接線</button>
+      <button class="key" id="zap">按住短路</button>
+    </div>
+    <div class="row" id="bottom">
+      <button class="key" id="mode">切到錄影</button>
+      <button id="shutter" aria-label="拍照" disabled></button>
+      <button class="key" id="flip" disabled>換鏡頭</button>
+    </div>
+  </div>
+</main>
+
+<div id="review" hidden>
+  <div class="pic">
+    <img id="shot" alt="剛拍的照片" hidden>
+    <video id="clip" playsinline controls loop hidden></video>
+  </div>
+  <p id="hint"></p>
+  <div class="row">
+    <button class="key" id="discard">丟掉</button>
+    <button class="key" id="save">儲存</button>
+  </div>
+</div>
+
+<script id="fs" type="x-shader/x-fragment">
+precision highp float;
+varying vec2 v;
+uniform sampler2D cam, prev;
+uniform vec2 res;
+uniform float t, spd, amt, seed, mirror, zap;
+uniform float bend, tear, smear, bits, noise, ghost, roll, solar;
+
+float h(vec2 p){
+  vec3 q = fract(vec3(p.xyx) * .1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float stepT(float hz){ return floor(t * hz * mix(.25, 1.5, spd)); }
+vec3 shoot(vec2 p){
+  p = fract(p);
+  if (mirror > .5) p.x = 1. - p.x;
+  return texture2D(cam, p).rgb;
+}
+
+void main(){
+  vec2 uv = v;
+  float a = max(amt, zap);
+  // 以 480 條掃描線為單位，讓不同解析度的手機看起來一致
+  float lines = 480.;
+  float row = floor(uv.y * lines);
+
+  if (roll > .5) {                                   // 垂直不同步
+    float k = stepT(2.);
+    uv.y += t * spd * .5 * a + step(.75, h(vec2(k, seed))) * h(vec2(k, 9.)) * a;
+    uv.x += (uv.y - .5) * (h(vec2(seed, 4.)) - .5) * a * .7;
+  }
+  if (tear > .5) {                                   // 掃描線位移
+    float k = stepT(9.);
+    float size = mix(6., 70., h(vec2(k, seed)));
+    float band = floor(row / size);
+    float hit = step(1. - .15 - .6 * a, h(vec2(band, k + seed)));
+    uv.x += hit * (h(vec2(band + 3., k)) - .5) * a * .9;
+    uv.x += (h(vec2(row, stepT(20.))) - .5) * .03 * a;
+  }
+  if (smear > .5) {                                  // 感光元件拖線
+    float col = floor(uv.x * 160.);
+    float grp = floor(uv.x * mix(5., 22., h(vec2(seed, 2.))));
+    float edge = h(vec2(grp, seed + stepT(1.5)));
+    float from = 1. - edge * a * 1.1;
+    if (fract(uv.y) > from) uv.y = from + (h(vec2(col, seed)) - .5) * .05;
+  }
+  if (bits > .5) {                                   // 解析度崩壞
+    vec2 blk = floor(uv * vec2(8., 10.));
+    float bad = step(1. - .25 - .75 * a, h(blk + seed + stepT(3.)));
+    float px = mix(400., 60., a * bad);
+    vec2 g = vec2(px, px * res.y / res.x);
+    uv = (floor(uv * g) + .5) / g;
+  }
+
+  vec3 c;
+  if (bend > .5) {                                   // 色版錯位
+    float o = .004 + .05 * a * (.4 + h(vec2(seed, 7.)));
+    c = vec3(shoot(uv + vec2(o, 0.)).r, shoot(uv).g, shoot(uv - vec2(o, o * .3)).b);
+  } else c = shoot(uv);
+
+  if (bits > .5) {                                   // 位元溢位
+    float n = floor(mix(12., 2.5, a));
+    vec3 w = fract(c * (1. + 2.5 * a * h(vec2(seed, 5.))));
+    float b = step(.6, h(vec2(floor(v.y * 14.), seed + stepT(2.))));
+    c = floor(mix(c, w, b * step(.2, a)) * n + .5) / n;
+  }
+  if (bend > .5) {                                   // 色彩線路接錯
+    float k = floor(h(vec2(seed, 11.)) * 4.);
+    vec3 s = k < 1. ? c.gbr : k < 2. ? c.brg : k < 3. ? vec3(c.g, 1. - c.r, c.b) : vec3(1. - c.b, c.r, c.g);
+    float wave = .5 + .5 * sin(v.y * mix(2., 9., h(vec2(seed, 12.))) + t * spd * 2.);
+    c = mix(c, s, clamp(a * 1.3 * (.35 + wave), 0., 1.));
+    c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1. + 1.3 * a);
+  }
+  if (solar > .5) {                                  // 曝光反轉
+    vec3 ph = vec3(h(vec2(seed, 21.)), h(vec2(seed, 22.)), h(vec2(seed, 23.)));
+    vec3 s = .5 - .5 * cos(6.2832 * (clamp(c, 0., 1.) * (.5 + 1.8 * a) + ph * a * .6 + t * spd * .06));
+    c = mix(c, s, .35 + .65 * a);
+  }
+  if (ghost > .5) {                                  // 前一格殘留
+    vec2 p = (v - .5) * (1. - .025 * a) + .5 + vec2(.006, -.004) * a * (h(vec2(seed, 31.)) * 2. - 1.);
+    vec3 old = texture2D(prev, p).rgb;
+    c = mix(c, max(c * .7, old * .985), .35 + .55 * a);
+  }
+  if (noise > .5) {                                  // 訊號雜訊
+    float f = floor(t * 30.);
+    vec2 g = floor(v * vec2(lines * res.x / res.y, lines));
+    vec3 n = vec3(h(g + f), h(g + f + 17.), h(g + f + 41.)) - .5;
+    c += n * a * .8;
+    float dash = floor(g.x / 14.);
+    float drop = step(1. - .045 * a, h(vec2(dash + f, g.y)));
+    c = mix(c, vec3(step(.4, h(vec2(g.y, f)))), drop);
+    c *= 1. - .25 * a * step(.5, fract(v.y * lines * .5));
+    c += .14 * a * smoothstep(.12, 0., abs(fract(v.y - t * .13) - .5));
+  }
+  gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
+}
+</script>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const FX = [['bend','色偏'],['tear','撕裂'],['smear','拖線'],['bits','位元'],
+            ['noise','雜訊'],['ghost','殘影'],['roll','滾動'],['solar','反轉']];
+const on = {bend:true, tear:true, smear:false, bits:false, noise:true, ghost:false, roll:false, solar:false};
+let seed = 3.7, zap = 0, auto = false, nextAuto = 0;
+let facing = 'environment', stream = null, videoMode = false;
+let recorder = null, recStart = 0, result = null, resultUrl = '', busy = false;
+
+/* ---------- 開關 ---------- */
+const switches = {};
+for (const [key, label] of FX) {
+  const b = document.createElement('button');
+  b.className = 'sw'; b.setAttribute('role', 'switch');
+  b.innerHTML = '<i></i>' + label;
+  b.onclick = () => setFx(key, !on[key]);
+  $('dip').append(b); switches[key] = b;
+  setFx(key, on[key]);
+}
+function setFx(key, value) { on[key] = value; switches[key].setAttribute('aria-checked', value); }
+
+$('rewire').onclick = () => { seed = Math.random() * 90 + 1; };
+$('auto').onclick = () => { auto = !auto; $('auto').setAttribute('aria-pressed', auto); };
+const hold = v => e => { e.preventDefault(); zap = v; $('zap').classList.toggle('held', !!v); };
+$('zap').addEventListener('pointerdown', hold(1));
+for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('zap').addEventListener(e, hold(0));
+$('zap').addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- WebGL ---------- */
+const canvas = $('view');
+const gl = canvas.getContext('webgl', {alpha:false, antialias:false});
+const video = document.createElement('video');
+video.muted = true; video.playsInline = true; video.setAttribute('playsinline', '');
+let prog, loc = {}, camTex, prevTex;
+
+function initGL() {
+  const sh = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER,
+    'attribute vec2 p; varying vec2 v; void main(){ v = p*.5+.5; gl_Position = vec4(p,0.,1.); }'));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, $('fs').textContent));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  const p = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+  for (const n of ['cam','prev','res','t','spd','amt','seed','mirror','zap', ...FX.map(f => f[0])])
+    loc[n] = gl.getUniformLocation(prog, n);
+  const tex = () => {
+    const x = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, x);
+    for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+                            [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+      gl.texParameteri(gl.TEXTURE_2D, k, val);
+    return x;
+  };
+  camTex = tex(); prevTex = tex();
+  gl.uniform1i(loc.cam, 0); gl.uniform1i(loc.prev, 1);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  canvas.width = 0;   // 強制下一格重新配置尺寸
+}
+
+function draw() {
+  const w = video.videoWidth, h = video.videoHeight;
+  if (video.readyState < 2 || !w || gl.isContextLost()) return false;
+  // 錄影途中不改畫布尺寸，否則檔案會壞
+  if (!recorder && (canvas.width !== w || canvas.height !== h)) {
+    canvas.width = w; canvas.height = h;
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, prevTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, w, h, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+  }
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, prevTex);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, camTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+  gl.uniform2f(loc.res, canvas.width, canvas.height);
+  gl.uniform1f(loc.t, performance.now() / 1000 % 600);
+  gl.uniform1f(loc.spd, +$('spd').value);
+  gl.uniform1f(loc.amt, +$('amt').value);
+  gl.uniform1f(loc.seed, seed);
+  gl.uniform1f(loc.mirror, facing === 'user' ? 1 : 0);
+  gl.uniform1f(loc.zap, zap);
+  for (const [k] of FX)
+    gl.uniform1f(loc[k], on[k] || (zap && k !== 'roll' && k !== 'ghost') ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, canvas.width, canvas.height);
+  return true;
+}
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (auto && now > nextAuto) {
+    const key = FX[Math.random() * FX.length | 0][0];
+    setFx(key, !on[key]);
+    if (Math.random() < .35) seed = Math.random() * 90 + 1;
+    nextAuto = now + (1.3 - $('spd').value) * (400 + Math.random() * 1600);
+  }
+  if ($('review').hidden) draw();
+  if (recorder) {
+    const s = Math.floor((now - recStart) / 1000);
+    $('rec').textContent = '錄影 ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+}
+canvas.addEventListener('webglcontextlost', e => e.preventDefault());
+canvas.addEventListener('webglcontextrestored', initGL);
+
+/* ---------- 相機 ---------- */
+async function openCamera() {
+  if (busy) return;
+  busy = true; $('msg').textContent = '';
+  try {
+    if (!navigator.mediaDevices?.getUserMedia)
+      throw Error('這個網址不能用相機。請用 https:// 開頭的網址，在 Safari 開啟。');
+    stream?.getTracks().forEach(t => t.stop());
+    const cam = {facingMode: facing, width: {ideal: 1280}, height: {ideal: 960}, frameRate: {ideal: 30}};
+    try { stream = await navigator.mediaDevices.getUserMedia({video: cam, audio: true}); }
+    catch { stream = await navigator.mediaDevices.getUserMedia({video: cam}); } // 沒有麥克風權限就錄無聲
+    video.srcObject = stream;
+    await video.play();
+    $('start').hidden = true;
+    $('shutter').disabled = $('flip').disabled = false;
+  } catch (e) {
+    $('start').hidden = false;
+    $('shutter').disabled = $('flip').disabled = true;
+    $('msg').textContent =
+      e.name === 'NotAllowedError' ? '相機權限被拒絕。到「設定 › App › Safari › 相機」改成允許，再重新整理。' :
+      e.name === 'NotFoundError' ? '找不到相機。' : (e.message || '相機打不開，請再試一次。');
+  } finally { busy = false; }
+}
+$('go').onclick = openCamera;
+$('flip').onclick = () => {
+  if (busy) return;
+  facing = facing === 'user' ? 'environment' : 'user';
+  openCamera();
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (recorder) stopRec(); return; }
+  if (!stream) return;
+  if (stream.getVideoTracks()[0].readyState === 'ended') openCamera();
+  else video.play().catch(() => {});
+});
+
+/* ---------- 拍照、錄影 ---------- */
+$('mode').onclick = () => {
+  videoMode = !videoMode;
+  $('mode').textContent = videoMode ? '切到拍照' : '切到錄影';
+  $('shutter').classList.toggle('video', videoMode);
+  $('shutter').setAttribute('aria-label', videoMode ? '開始錄影' : '拍照');
+};
+$('shutter').onclick = () => {
+  if (recorder) stopRec();
+  else if (videoMode) startRec();
+  else if (draw()) canvas.toBlob(b => b && review(b, 'jpg'), 'image/jpeg', .93);
+};
+
+function startRec() {
+  if (!window.MediaRecorder || !canvas.captureStream) return alert('這個瀏覽器不支援錄影，請把 iOS 更新到 14.5 以上。');
+  const type = ['video/mp4', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+  const out = canvas.captureStream(30);
+  const drawn = out.getVideoTracks()[0];
+  stream.getAudioTracks().forEach(t => out.addTrack(t));
+  const chunks = [];
+  let r;
+  try {
+    r = new MediaRecorder(out, {mimeType: type, videoBitsPerSecond: 10e6});
+    r.ondataavailable = e => e.data.size && chunks.push(e.data);
+    r.onstop = () => {
+      drawn.stop(); recorder = null; recUi(false);
+      const mime = (r.mimeType || type).split(';')[0];
+      if (chunks.length) review(new Blob(chunks, {type: mime}), mime.includes('mp4') ? 'mp4' : 'webm');
+    };
+    r.start();
+  } catch (e) { drawn.stop(); return alert('無法開始錄影：' + e.message); }
+  recorder = r; recStart = performance.now(); recUi(true);
+}
+function stopRec() { if (recorder?.state !== 'inactive') recorder.stop(); }
+function recUi(active) {
+  $('rec').hidden = !active;
+  $('shutter').classList.toggle('on', active);
+  $('shutter').setAttribute('aria-label', active ? '停止錄影' : videoMode ? '開始錄影' : '拍照');
+  $('mode').disabled = $('flip').disabled = active;
+}
+
+/* ---------- 預覽、儲存 ---------- */
+function review(blob, ext) {
+  const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+  result = new File([blob], 'glitch-' + stamp + '.' + ext, {type: blob.type});
+  resultUrl = URL.createObjectURL(blob);
+  const isPic = ext === 'jpg';
+  $('shot').hidden = !isPic; $('clip').hidden = isPic;
+  $(isPic ? 'shot' : 'clip').src = resultUrl;
+  $('hint').textContent = canShare() ? '按「儲存」，再選「儲存影像」或「儲存影片」，就會進相簿。' : '按「儲存」下載檔案。';
+  $('review').hidden = false;
+}
+const canShare = () => !!navigator.canShare?.({files: [result]});
+function closeReview() {
+  $('clip').pause(); $('clip').removeAttribute('src'); $('clip').load();
+  $('shot').removeAttribute('src');
+  URL.revokeObjectURL(resultUrl); result = null;
+  $('review').hidden = true;
+  video.play().catch(() => {});
+}
+$('discard').onclick = closeReview;
+$('save').onclick = async () => {
+  if (canShare()) {
+    try { await navigator.share({files: [result]}); closeReview(); }
+    catch (e) { if (e.name !== 'AbortError') $('hint').textContent = '儲存失敗，請再按一次。'; }
+  } else {
+    const a = document.createElement('a');
+    a.href = resultUrl; a.download = result.name; a.click();
+  }
+};
+
+try {
+  if (!gl) throw Error('這個瀏覽器不支援 WebGL。');
+  initGL(); requestAnimationFrame(loop);
+} catch (e) { $('go').hidden = true; $('msg').textContent = '特效無法啟動：' + e.message; }
+</script>
+</body>
+</html>
