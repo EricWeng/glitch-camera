@@ -44,9 +44,15 @@ button:disabled{opacity:.45}
 #lang button{width:40px;height:44px;display:grid;place-items:center}
 #lang span{min-width:32px;padding:5px 4px;border-radius:4px;background:#08090acc;color:#dfe3e6;text-align:center}
 #lang [aria-pressed=true] span{background:var(--plate);color:var(--ink)}
-#start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+#source{position:absolute;right:8px;bottom:2px;z-index:2;display:flex;gap:8px}
+#source button{height:44px;display:grid;place-items:center}
+#source button:disabled{display:none}
+#source span{padding:5px 10px;border-radius:4px;background:#08090acc;color:#dfe3e6}
+#source button:active span{background:var(--plate);color:var(--ink)}
+#start .row{justify-content:center;gap:10px}
+#start{position:absolute;inset:0;background:#08090a;border-radius:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:14px;padding:48px 20px 12px;color:#dfe3e6;text-align:center;font-weight:400;font-size:15px}
-#start button{background:var(--plate);color:var(--ink);font-weight:700;font-size:17px;padding:14px 28px;border-radius:8px;
+#start button{background:var(--plate);color:var(--ink);font-weight:700;font-size:16px;padding:14px 16px;border-radius:8px;white-space:nowrap;
   box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 #7b8186,0 0 0 1px #000}
 #start button:active{background:linear-gradient(#a9afb4,#d3d7da)}
 #msg{color:#ffb4a6;max-width:32em}
@@ -129,8 +135,16 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
       <button data-lang="ja" lang="ja" aria-label="日本語"><span>日</span></button>
       <button data-lang="en" lang="en" aria-label="English"><span>EN</span></button>
     </div>
+    <div id="source" hidden>
+      <button id="toCam" hidden><span data-t="toCam">回到相機</span></button>
+      <button id="pick2"><span data-t="pick">匯入圖片</span></button>
+    </div>
+    <input id="file" type="file" accept="image/*" hidden>
     <div id="start">
-      <button id="go" data-t="go">開啟相機</button>
+      <div class="row">
+        <button id="go" data-t="go">開啟相機</button>
+        <button id="pick" data-t="pick">匯入圖片</button>
+      </div>
       <div data-t="flash">畫面會快速閃動，對閃光敏感的人請避免使用。</div>
       <div id="msg" role="alert"></div>
     </div>
@@ -272,13 +286,14 @@ const FX = ['bend','tear','smear','bits','noise','ghost','roll','solar'];
 const on = {bend:true, tear:true, smear:false, bits:false, noise:true, ghost:false, roll:false, solar:false};
 let seed = 3.7, zap = 0, auto = false, nextAuto = 0;
 let facing = 'environment', stream = null, videoMode = false;
+let still = null, stillNew = false;   // 匯入的圖片（畫在 2D canvas 上）
 let recorder = null, recStart = 0, result = null, resultUrl = '', busy = false;
 
 /* ---------- 語言 ---------- */
 const TEXT = {
   zh: {html:'zh-Hant', title:'短路相機',
     bend:'色偏', tear:'撕裂', smear:'拖線', bits:'位元', noise:'雜訊', ghost:'殘影', roll:'滾動', solar:'反轉',
-    go:'開啟相機', flash:'畫面會快速閃動，對閃光敏感的人請避免使用。',
+    go:'開啟相機', pick:'匯入圖片', toCam:'回到相機', badImage:'這張圖片打不開，請換一張。', flash:'畫面會快速閃動，對閃光敏感的人請避免使用。',
     amt:'強度', spd:'速度', auto:'自動亂跳', rewire:'重新接線', zap:'按住短路',
     mode:'切到錄影', modePhoto:'切到拍照', flip:'換鏡頭', discard:'丟掉', save:'儲存', rec:'錄影',
     aPhoto:'拍照', aRec:'開始錄影', aStop:'停止錄影', aView:'相機畫面', aShot:'剛拍的照片',
@@ -289,7 +304,7 @@ const TEXT = {
     noRec:'這個瀏覽器不支援錄影，請把 iOS 更新到 14.5 以上。', recFail:'無法開始錄影。', noGL:'特效無法啟動，這個瀏覽器可能不支援 WebGL。'},
   ja: {html:'ja', title:'グリッチカメラ',
     bend:'色ズレ', tear:'裂け', smear:'流れ', bits:'ビット', noise:'ノイズ', ghost:'残像', roll:'ロール', solar:'反転',
-    go:'カメラを起動', flash:'画面が激しく点滅します。光の刺激に敏感な方は使用をお控えください。',
+    go:'カメラを起動', pick:'画像を選ぶ', toCam:'カメラに戻る', badImage:'この画像を開けません。別の画像を選んでください。', flash:'画面が激しく点滅します。光の刺激に敏感な方は使用をお控えください。',
     amt:'強さ', spd:'速さ', auto:'自動で暴走', rewire:'配線替え', zap:'押してショート',
     mode:'動画へ', modePhoto:'写真へ', flip:'カメラ切替', discard:'破棄', save:'保存', rec:'録画',
     aPhoto:'写真を撮る', aRec:'録画を開始', aStop:'録画を停止', aView:'カメラ映像', aShot:'撮影した写真',
@@ -300,7 +315,7 @@ const TEXT = {
     noRec:'このブラウザは録画に対応していません。iOSを14.5以降に更新してください。', recFail:'録画を開始できませんでした。', noGL:'エフェクトを起動できません。このブラウザはWebGLに対応していない可能性があります。'},
   en: {html:'en', title:'Short Circuit Camera',
     bend:'Color', tear:'Tear', smear:'Smear', bits:'Bits', noise:'Noise', ghost:'Ghost', roll:'Roll', solar:'Invert',
-    go:'Start camera', flash:'The picture flashes rapidly. Avoid this if you are sensitive to flashing light.',
+    go:'Start camera', pick:'Import image', toCam:'Back to camera', badImage:'This image could not be opened. Choose another one.', flash:'The picture flashes rapidly. Avoid this if you are sensitive to flashing light.',
     amt:'Amount', spd:'Speed', auto:'Auto glitch', rewire:'Rewire', zap:'Hold to short',
     mode:'Video', modePhoto:'Photo', flip:'Flip', discard:'Discard', save:'Save', rec:'REC',
     aPhoto:'Take photo', aRec:'Start recording', aStop:'Stop recording', aView:'Camera view', aShot:'Photo you just took',
@@ -392,12 +407,13 @@ function initGL() {
   camTex = tex(); prevTex = tex();
   gl.uniform1i(loc.cam, 0); gl.uniform1i(loc.prev, 1);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  stillNew = true;
   canvas.width = 0;   // 強制下一格重新配置尺寸
 }
 
 function draw() {
-  const w = video.videoWidth, h = video.videoHeight;
-  if (video.readyState < 2 || !w || gl.isContextLost()) return false;
+  const w = still ? still.width : video.videoWidth, h = still ? still.height : video.videoHeight;
+  if ((!still && video.readyState < 2) || !w || gl.isContextLost()) return false;
   // 錄影途中不改畫布尺寸，否則檔案會壞
   if (!recorder && (canvas.width !== w || canvas.height !== h)) {
     canvas.width = w; canvas.height = h;
@@ -407,13 +423,14 @@ function draw() {
   gl.viewport(0, 0, canvas.width, canvas.height);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, prevTex);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, camTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+  if (!still || stillNew) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, still || video);
+  stillNew = false;
   gl.uniform2f(loc.res, canvas.width, canvas.height);
   gl.uniform1f(loc.t, performance.now() / 1000 % 600);
   gl.uniform1f(loc.spd, +$('spd').value);
   gl.uniform1f(loc.amt, +$('amt').value);
   gl.uniform1f(loc.seed, seed);
-  gl.uniform1f(loc.mirror, facing === 'user' ? 1 : 0);
+  gl.uniform1f(loc.mirror, !still && facing === 'user' ? 1 : 0);
   gl.uniform1f(loc.zap, zap);
   for (const k of FX)
     gl.uniform1f(loc[k], on[k] || (zap && k !== 'roll' && k !== 'ghost') ? 1 : 0);
@@ -453,15 +470,48 @@ async function openCamera() {
     catch { stream = await navigator.mediaDevices.getUserMedia({video: cam}); } // 沒有麥克風權限就錄無聲
     video.srcObject = stream;
     await video.play();
-    $('start').hidden = true;
-    $('shutter').disabled = $('flip').disabled = false;
+    still = null;
+    sourceUi(true);
   } catch (e) {
-    $('start').hidden = false;
-    $('shutter').disabled = $('flip').disabled = true;
+    still = null;
+    sourceUi(false);
     setMsg({Insecure:'insecure', NotAllowedError:'denied', NotFoundError:'notFound'}[e.name] || 'camFail');
   } finally { busy = false; }
 }
-$('go').onclick = openCamera;
+function sourceUi(ready) {
+  $('start').hidden = ready; $('source').hidden = !ready;
+  $('toCam').hidden = !still;
+  $('shutter').disabled = !ready;
+  $('flip').disabled = !ready || !!still;
+}
+$('go').onclick = $('toCam').onclick = openCamera;
+
+/* ---------- 匯入圖片 ---------- */
+$('pick').onclick = $('pick2').onclick = () => { if (!busy) $('file').click(); };
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  $('file').value = '';
+  if (!file || busy || recorder) return;
+  busy = true;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url; await img.decode();
+    // 長邊最多 1920，寬高取偶數，錄影編碼才不會出錯
+    const k = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
+    const even = n => Math.max(16, Math.round(n * k / 2) * 2);
+    const c = document.createElement('canvas');
+    c.width = even(img.naturalWidth); c.height = even(img.naturalHeight);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    stream?.getTracks().forEach(t => t.stop());   // 用圖片時關掉相機和麥克風
+    stream = null; video.srcObject = null;
+    still = c; stillNew = true;
+    setMsg(''); sourceUi(true);
+  } catch {
+    if ($('start').hidden) alert(T('badImage')); else setMsg('badImage');
+  } finally { URL.revokeObjectURL(url); busy = false; }
+};
+
 $('flip').onclick = () => {
   if (busy) return;
   facing = facing === 'user' ? 'environment' : 'user';
@@ -490,7 +540,7 @@ function startRec() {
   const type = ['video/mp4', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
   const out = canvas.captureStream(30);
   const drawn = out.getVideoTracks()[0];
-  stream.getAudioTracks().forEach(t => out.addTrack(t));
+  stream?.getAudioTracks().forEach(t => out.addTrack(t));
   const chunks = [];
   let r;
   try {
@@ -510,7 +560,8 @@ function recUi(active) {
   $('rec').hidden = !active;
   $('shutter').classList.toggle('on', active);
   modeUi();
-  $('mode').disabled = $('flip').disabled = active;
+  $('mode').disabled = $('toCam').disabled = $('pick2').disabled = active;
+  $('flip').disabled = active || !!still;
 }
 
 /* ---------- 預覽、儲存 ---------- */
@@ -530,7 +581,7 @@ function closeReview() {
   $('shot').removeAttribute('src');
   URL.revokeObjectURL(resultUrl); result = null;
   $('review').hidden = true;
-  video.play().catch(() => {});
+  if (!still) video.play().catch(() => {});
 }
 $('discard').onclick = closeReview;
 $('save').onclick = async () => {
