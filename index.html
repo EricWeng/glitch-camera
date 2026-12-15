@@ -91,6 +91,16 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
   box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 #868d92,0 0 0 1px #5a6066,0 3px 4px #0000005c}
 .key:active,.key.held,.key[aria-pressed=true]{transform:translateY(1px);background:linear-gradient(#1d2023,#33383c);
   color:var(--lit);text-shadow:0 0 8px #ffb22e80;box-shadow:inset 0 2px 5px #000,0 0 0 1px #5a6066,0 1px 0 1px #ffffffa0}
+#presets{gap:8px}
+#mem{flex:1.5}
+.slot{position:relative}
+.slot::before{content:"";position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:#7b8186;
+  box-shadow:inset 0 1px 1px #000}
+.slot.full::before{background:var(--lit);box-shadow:0 0 6px 1px var(--lit)}
+#presets.arming .slot{color:var(--lit);background:linear-gradient(#2a2e32,#3c4146);text-shadow:none}
+#toast{position:absolute;left:10px;bottom:10px;z-index:2;max-width:calc(100% - 20px);padding:6px 10px;border-radius:4px;
+  background:#08090ae0;color:#dfe3e6;font-weight:400;pointer-events:none}
+#source:not([hidden])~#toast{bottom:52px}
 #bottom{justify-content:space-between}
 #bottom .key{flex:0 0 76px}
 
@@ -120,6 +130,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
   #shutter{width:60px;height:60px}
   #shutter::before{inset:7px}
   #shutter.on::before{inset:17px}
+  .key{min-height:40px}
   .sw i{height:36px}.sw i::after{height:17px;top:16px}
 }
 @media (prefers-reduced-motion:reduce){.sw i::after,#shutter::before{transition:none}}
@@ -139,6 +150,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
       <button id="toCam" hidden><span data-t="toCam">回到相機</span></button>
       <button id="pick2"><span data-t="pick">匯入圖片</span></button>
     </div>
+    <div id="toast" role="status" hidden></div>
     <input id="file" type="file" accept="image/*" hidden>
     <div id="start">
       <div class="row">
@@ -159,6 +171,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
       <button class="key" id="auto" data-t="auto" aria-pressed="false">自動亂跳</button>
       <button class="key" id="rewire" data-t="rewire">重新接線</button>
       <button class="key" id="zap" data-t="zap">按住短路</button>
+    </div>
+    <div class="row" id="presets">
+      <button class="key" id="mem" data-t="mem" aria-pressed="false">記憶</button>
+      <button class="key slot">1</button>
+      <button class="key slot">2</button>
+      <button class="key slot">3</button>
+      <button class="key slot">4</button>
     </div>
     <div class="row" id="bottom">
       <button class="key" id="mode" data-t="mode">切到錄影</button>
@@ -293,7 +312,7 @@ let recorder = null, recStart = 0, result = null, resultUrl = '', busy = false;
 const TEXT = {
   zh: {html:'zh-Hant', title:'短路相機',
     bend:'色偏', tear:'撕裂', smear:'拖線', bits:'位元', noise:'雜訊', ghost:'殘影', roll:'滾動', solar:'反轉',
-    go:'開啟相機', pick:'匯入圖片', toCam:'回到相機', badImage:'這張圖片打不開，請換一張。', flash:'畫面會快速閃動，對閃光敏感的人請避免使用。',
+    mem:'記憶', slot:'設定', empty:'（空）', armed:'按 1–4 存目前的設定', saved:'已存到 {n}', loaded:'已載入 {n}', emptySlot:'第 {n} 格是空的。先按「記憶」，再按數字儲存。', noStore:'這個瀏覽器無法保存設定（可能是私密瀏覽）。',go:'開啟相機', pick:'匯入圖片', toCam:'回到相機', badImage:'這張圖片打不開，請換一張。', flash:'畫面會快速閃動，對閃光敏感的人請避免使用。',
     amt:'強度', spd:'速度', auto:'自動亂跳', rewire:'重新接線', zap:'按住短路',
     mode:'切到錄影', modePhoto:'切到拍照', flip:'換鏡頭', discard:'丟掉', save:'儲存', rec:'錄影',
     aPhoto:'拍照', aRec:'開始錄影', aStop:'停止錄影', aView:'相機畫面', aShot:'剛拍的照片',
@@ -304,7 +323,7 @@ const TEXT = {
     noRec:'這個瀏覽器不支援錄影，請把 iOS 更新到 14.5 以上。', recFail:'無法開始錄影。', noGL:'特效無法啟動，這個瀏覽器可能不支援 WebGL。'},
   ja: {html:'ja', title:'グリッチカメラ',
     bend:'色ズレ', tear:'裂け', smear:'流れ', bits:'ビット', noise:'ノイズ', ghost:'残像', roll:'ロール', solar:'反転',
-    go:'カメラを起動', pick:'画像を選ぶ', toCam:'カメラに戻る', badImage:'この画像を開けません。別の画像を選んでください。', flash:'画面が激しく点滅します。光の刺激に敏感な方は使用をお控えください。',
+    mem:'メモリー', slot:'設定', empty:'（空き）', armed:'1〜4 を押すと今の設定を保存します', saved:'{n} に保存しました', loaded:'{n} を呼び出しました', emptySlot:'{n} は空です。「メモリー」を押してから番号を押すと保存できます。', noStore:'このブラウザでは設定を保存できません（プライベートブラウズの可能性があります）。',go:'カメラを起動', pick:'画像を選ぶ', toCam:'カメラに戻る', badImage:'この画像を開けません。別の画像を選んでください。', flash:'画面が激しく点滅します。光の刺激に敏感な方は使用をお控えください。',
     amt:'強さ', spd:'速さ', auto:'自動で暴走', rewire:'配線替え', zap:'押してショート',
     mode:'動画へ', modePhoto:'写真へ', flip:'カメラ切替', discard:'破棄', save:'保存', rec:'録画',
     aPhoto:'写真を撮る', aRec:'録画を開始', aStop:'録画を停止', aView:'カメラ映像', aShot:'撮影した写真',
@@ -315,7 +334,7 @@ const TEXT = {
     noRec:'このブラウザは録画に対応していません。iOSを14.5以降に更新してください。', recFail:'録画を開始できませんでした。', noGL:'エフェクトを起動できません。このブラウザはWebGLに対応していない可能性があります。'},
   en: {html:'en', title:'Short Circuit Camera',
     bend:'Color', tear:'Tear', smear:'Smear', bits:'Bits', noise:'Noise', ghost:'Ghost', roll:'Roll', solar:'Invert',
-    go:'Start camera', pick:'Import image', toCam:'Back to camera', badImage:'This image could not be opened. Choose another one.', flash:'The picture flashes rapidly. Avoid this if you are sensitive to flashing light.',
+    mem:'Save to', slot:'Preset', empty:' (empty)', armed:'Tap 1–4 to save the current settings', saved:'Saved to {n}', loaded:'Loaded {n}', emptySlot:'Preset {n} is empty. Tap Save to, then a number.', noStore:'This browser cannot keep presets (it may be in private browsing).',go:'Start camera', pick:'Import image', toCam:'Back to camera', badImage:'This image could not be opened. Choose another one.', flash:'The picture flashes rapidly. Avoid this if you are sensitive to flashing light.',
     amt:'Amount', spd:'Speed', auto:'Auto glitch', rewire:'Rewire', zap:'Hold to short',
     mode:'Video', modePhoto:'Photo', flip:'Flip', discard:'Discard', save:'Save', rec:'REC',
     aPhoto:'Take photo', aRec:'Start recording', aStop:'Stop recording', aView:'Camera view', aShot:'Photo you just took',
@@ -337,7 +356,7 @@ function applyLang() {
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T(e.dataset.t); });
   document.querySelectorAll('#lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
   $('view').setAttribute('aria-label', T('aView')); $('shot').alt = T('aShot');
-  setMsg(msgKey); modeUi();
+  setMsg(msgKey); modeUi(); presetUi();
 }
 function modeUi() {
   $('mode').textContent = T(videoMode ? 'modePhoto' : 'mode');
@@ -363,11 +382,49 @@ for (const key of FX) {
 function setFx(key, value) { on[key] = value; switches[key].setAttribute('aria-checked', value); }
 
 $('rewire').onclick = () => { seed = Math.random() * 90 + 1; };
-$('auto').onclick = () => { auto = !auto; $('auto').setAttribute('aria-pressed', auto); };
+$('auto').onclick = () => setAuto(!auto);
 const hold = v => e => { e.preventDefault(); zap = v; $('zap').classList.toggle('held', !!v); };
 $('zap').addEventListener('pointerdown', hold(1));
 for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('zap').addEventListener(e, hold(0));
 $('zap').addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- 記憶設定 ---------- */
+let presets = [], arming = false, toastTimer = 0;
+try { presets = JSON.parse(localStorage.getItem('presets')) || []; } catch {}
+const slots = [...document.querySelectorAll('.slot')];
+function toast(text, ms = 1800) {
+  clearTimeout(toastTimer);
+  $('toast').textContent = text; $('toast').hidden = !text;
+  if (text && ms) toastTimer = setTimeout(() => { $('toast').hidden = true; }, ms);
+}
+function presetUi() {
+  $('mem').setAttribute('aria-pressed', arming);
+  $('presets').classList.toggle('arming', arming);
+  slots.forEach((b, i) => {
+    b.classList.toggle('full', !!presets[i]);
+    b.setAttribute('aria-label', T('slot') + ' ' + (i + 1) + (presets[i] ? '' : T('empty')));
+  });
+}
+function setAuto(v) { auto = v; $('auto').setAttribute('aria-pressed', v); }
+$('mem').onclick = () => {
+  arming = !arming; presetUi();
+  toast(arming ? T('armed') : '', 0);
+};
+slots.forEach((b, i) => b.onclick = () => {
+  const n = i + 1, fill = k => T(k).replace('{n}', n);
+  if (arming) {
+    presets[i] = {on: {...on}, amt: +$('amt').value, spd: +$('spd').value, seed, auto};
+    arming = false;
+    try { localStorage.setItem('presets', JSON.stringify(presets)); toast(fill('saved')); }
+    catch { toast(T('noStore'), 3500); }
+  } else if (presets[i]) {
+    const p = presets[i];
+    for (const k of FX) setFx(k, !!p.on[k]);
+    $('amt').value = p.amt; $('spd').value = p.spd; seed = p.seed; setAuto(!!p.auto);
+    toast(fill('loaded'));
+  } else toast(fill('emptySlot'), 3500);
+  presetUi();
+});
 
 /* ---------- WebGL ---------- */
 const canvas = $('view');
