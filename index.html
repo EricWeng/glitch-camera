@@ -9,6 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#b9bdb2">
 <title>短路相機</title>
+<meta name="description" content="在手機瀏覽器裡模擬電路改造相機的故障畫面。八種雜訊特效任意疊加，即時預覽、拍照、錄影，免安裝。">
+<meta property="og:title" content="短路相機">
+<meta property="og:description" content="八種故障特效任意疊加，即時拍照、錄影。用手機瀏覽器打開就能玩。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ericweng.github.io/glitch-camera/">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -27,8 +32,12 @@ button:disabled{opacity:.4}
 #view,#shot,#clip{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #rec{position:absolute;top:12px;left:12px;background:#c8321f;color:#fff;border-radius:4px;padding:4px 8px;
   font-variant-numeric:tabular-nums}
+#lang{position:absolute;top:4px;right:6px;z-index:2;display:flex}
+#lang button{width:40px;height:44px;display:grid;place-items:center}
+#lang span{min-width:32px;padding:5px 4px;border-radius:4px;background:#0d0f0ccc;color:#e4e7dc;text-align:center}
+#lang [aria-pressed=true] span{background:#f0c419;color:#23261f}
 #start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:14px;padding:24px;color:#e4e7dc;text-align:center;font-weight:400;font-size:15px}
+  gap:14px;padding:52px 24px 16px;color:#e4e7dc;text-align:center;font-weight:400;font-size:15px}
 #start button{background:#f0c419;color:#23261f;font-weight:700;font-size:17px;padding:14px 28px;border-radius:8px}
 #msg{color:#ffb4a6;max-width:32em}
 #msg:empty{display:none}
@@ -74,28 +83,33 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 <main id="app">
   <div id="finder">
     <canvas id="view" aria-label="相機畫面"></canvas>
-    <div id="rec" hidden>錄影 0:00</div>
+    <div id="rec" hidden></div>
+    <div id="lang" role="group" aria-label="語言 / 言語 / Language">
+      <button data-lang="zh" lang="zh-Hant" aria-label="中文"><span>中</span></button>
+      <button data-lang="ja" lang="ja" aria-label="日本語"><span>日</span></button>
+      <button data-lang="en" lang="en" aria-label="English"><span>EN</span></button>
+    </div>
     <div id="start">
-      <button id="go">開啟相機</button>
-      <div>畫面會快速閃動，對閃光敏感的人請避免使用。</div>
+      <button id="go" data-t="go">開啟相機</button>
+      <div data-t="flash">畫面會快速閃動，對閃光敏感的人請避免使用。</div>
       <div id="msg" role="alert"></div>
     </div>
   </div>
   <div id="panel">
     <div id="dip"></div>
     <div class="row">
-      <label class="knob">強度<input id="amt" type="range" min="0" max="1" step="0.01" value="0.5"></label>
-      <label class="knob">速度<input id="spd" type="range" min="0" max="1" step="0.01" value="0.4"></label>
+      <label class="knob"><span data-t="amt">強度</span><input id="amt" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+      <label class="knob"><span data-t="spd">速度</span><input id="spd" type="range" min="0" max="1" step="0.01" value="0.4"></label>
     </div>
     <div class="row">
-      <button class="key" id="auto" aria-pressed="false">自動亂跳</button>
-      <button class="key" id="rewire">重新接線</button>
-      <button class="key" id="zap">按住短路</button>
+      <button class="key" id="auto" data-t="auto" aria-pressed="false">自動亂跳</button>
+      <button class="key" id="rewire" data-t="rewire">重新接線</button>
+      <button class="key" id="zap" data-t="zap">按住短路</button>
     </div>
     <div class="row" id="bottom">
-      <button class="key" id="mode">切到錄影</button>
+      <button class="key" id="mode" data-t="mode">切到錄影</button>
       <button id="shutter" aria-label="拍照" disabled></button>
-      <button class="key" id="flip" disabled>換鏡頭</button>
+      <button class="key" id="flip" data-t="flip" disabled>換鏡頭</button>
     </div>
   </div>
 </main>
@@ -107,8 +121,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
   </div>
   <p id="hint"></p>
   <div class="row">
-    <button class="key" id="discard">丟掉</button>
-    <button class="key" id="save">儲存</button>
+    <button class="key" id="discard" data-t="discard">丟掉</button>
+    <button class="key" id="save" data-t="save">儲存</button>
   </div>
 </div>
 
@@ -214,19 +228,79 @@ void main(){
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const FX = [['bend','色偏'],['tear','撕裂'],['smear','拖線'],['bits','位元'],
-            ['noise','雜訊'],['ghost','殘影'],['roll','滾動'],['solar','反轉']];
+const FX = ['bend','tear','smear','bits','noise','ghost','roll','solar'];
 const on = {bend:true, tear:true, smear:false, bits:false, noise:true, ghost:false, roll:false, solar:false};
 let seed = 3.7, zap = 0, auto = false, nextAuto = 0;
 let facing = 'environment', stream = null, videoMode = false;
 let recorder = null, recStart = 0, result = null, resultUrl = '', busy = false;
 
+/* ---------- 語言 ---------- */
+const TEXT = {
+  zh: {html:'zh-Hant', title:'短路相機',
+    bend:'色偏', tear:'撕裂', smear:'拖線', bits:'位元', noise:'雜訊', ghost:'殘影', roll:'滾動', solar:'反轉',
+    go:'開啟相機', flash:'畫面會快速閃動，對閃光敏感的人請避免使用。',
+    amt:'強度', spd:'速度', auto:'自動亂跳', rewire:'重新接線', zap:'按住短路',
+    mode:'切到錄影', modePhoto:'切到拍照', flip:'換鏡頭', discard:'丟掉', save:'儲存', rec:'錄影',
+    aPhoto:'拍照', aRec:'開始錄影', aStop:'停止錄影', aView:'相機畫面', aShot:'剛拍的照片',
+    hintShare:'按「儲存」，再選「儲存影像」或「儲存影片」，就會進相簿。', hintDown:'按「儲存」下載檔案。', saveFail:'儲存失敗，請再按一次。',
+    insecure:'這個網址不能用相機。請用 https:// 開頭的網址，在 Safari 開啟。',
+    denied:'相機權限被拒絕。到「設定 › App › Safari › 相機」改成允許，再重新整理。',
+    notFound:'找不到相機。', camFail:'相機打不開，請再試一次。',
+    noRec:'這個瀏覽器不支援錄影，請把 iOS 更新到 14.5 以上。', recFail:'無法開始錄影。', noGL:'特效無法啟動，這個瀏覽器可能不支援 WebGL。'},
+  ja: {html:'ja', title:'グリッチカメラ',
+    bend:'色ズレ', tear:'裂け', smear:'流れ', bits:'ビット', noise:'ノイズ', ghost:'残像', roll:'ロール', solar:'反転',
+    go:'カメラを起動', flash:'画面が激しく点滅します。光の刺激に敏感な方は使用をお控えください。',
+    amt:'強さ', spd:'速さ', auto:'自動で暴走', rewire:'配線替え', zap:'押してショート',
+    mode:'動画へ', modePhoto:'写真へ', flip:'カメラ切替', discard:'破棄', save:'保存', rec:'録画',
+    aPhoto:'写真を撮る', aRec:'録画を開始', aStop:'録画を停止', aView:'カメラ映像', aShot:'撮影した写真',
+    hintShare:'「保存」を押し、「画像を保存」か「ビデオを保存」を選ぶと写真アプリに入ります。', hintDown:'「保存」を押すとダウンロードします。', saveFail:'保存できませんでした。もう一度押してください。',
+    insecure:'このURLではカメラを使えません。https:// で始まるURLをSafariで開いてください。',
+    denied:'カメラの使用が拒否されました。「設定 › アプリ › Safari › カメラ」で許可し、再読み込みしてください。',
+    notFound:'カメラが見つかりません。', camFail:'カメラを起動できません。もう一度お試しください。',
+    noRec:'このブラウザは録画に対応していません。iOSを14.5以降に更新してください。', recFail:'録画を開始できませんでした。', noGL:'エフェクトを起動できません。このブラウザはWebGLに対応していない可能性があります。'},
+  en: {html:'en', title:'Short Circuit Camera',
+    bend:'Color', tear:'Tear', smear:'Smear', bits:'Bits', noise:'Noise', ghost:'Ghost', roll:'Roll', solar:'Invert',
+    go:'Start camera', flash:'The picture flashes rapidly. Avoid this if you are sensitive to flashing light.',
+    amt:'Amount', spd:'Speed', auto:'Auto glitch', rewire:'Rewire', zap:'Hold to short',
+    mode:'Video', modePhoto:'Photo', flip:'Flip', discard:'Discard', save:'Save', rec:'REC',
+    aPhoto:'Take photo', aRec:'Start recording', aStop:'Stop recording', aView:'Camera view', aShot:'Photo you just took',
+    hintShare:'Tap Save, then choose Save Image or Save Video to add it to Photos.', hintDown:'Tap Save to download the file.', saveFail:'Could not save. Tap Save again.',
+    insecure:'The camera does not work at this address. Open an https:// address in Safari.',
+    denied:'Camera access was denied. Allow it in Settings › Apps › Safari › Camera, then reload.',
+    notFound:'No camera found.', camFail:'The camera did not start. Try again.',
+    noRec:'This browser cannot record video. Update to iOS 14.5 or later.', recFail:'Recording could not start.', noGL:'Effects could not start. This browser may not support WebGL.'}
+};
+let lang = null, msgKey = '';
+try { lang = localStorage.getItem('lang'); } catch {}
+if (!TEXT[lang]) lang = /^zh/i.test(navigator.language) ? 'zh' : /^ja/i.test(navigator.language) ? 'ja' : 'en';
+const T = k => TEXT[lang][k];
+function setMsg(k) { msgKey = k; $('msg').textContent = k && T(k); }
+function applyLang() {
+  document.documentElement.lang = T('html');
+  document.title = T('title');
+  document.querySelector('meta[name=apple-mobile-web-app-title]').content = T('title');
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T(e.dataset.t); });
+  document.querySelectorAll('#lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
+  $('view').setAttribute('aria-label', T('aView')); $('shot').alt = T('aShot');
+  setMsg(msgKey); modeUi();
+}
+function modeUi() {
+  $('mode').textContent = T(videoMode ? 'modePhoto' : 'mode');
+  $('shutter').classList.toggle('video', videoMode);
+  $('shutter').setAttribute('aria-label', T(recorder ? 'aStop' : videoMode ? 'aRec' : 'aPhoto'));
+}
+document.querySelectorAll('#lang button').forEach(b => b.onclick = () => {
+  lang = b.dataset.lang;
+  try { localStorage.setItem('lang', lang); } catch {}
+  applyLang();
+});
+
 /* ---------- 開關 ---------- */
 const switches = {};
-for (const [key, label] of FX) {
+for (const key of FX) {
   const b = document.createElement('button');
   b.className = 'sw'; b.setAttribute('role', 'switch');
-  b.innerHTML = '<i></i>' + label;
+  b.innerHTML = '<i></i><span data-t="' + key + '"></span>';
   b.onclick = () => setFx(key, !on[key]);
   $('dip').append(b); switches[key] = b;
   setFx(key, on[key]);
@@ -265,7 +339,7 @@ function initGL() {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
   const p = gl.getAttribLocation(prog, 'p');
   gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-  for (const n of ['cam','prev','res','t','spd','amt','seed','mirror','zap', ...FX.map(f => f[0])])
+  for (const n of ['cam','prev','res','t','spd','amt','seed','mirror','zap', ...FX])
     loc[n] = gl.getUniformLocation(prog, n);
   const tex = () => {
     const x = gl.createTexture();
@@ -301,7 +375,7 @@ function draw() {
   gl.uniform1f(loc.seed, seed);
   gl.uniform1f(loc.mirror, facing === 'user' ? 1 : 0);
   gl.uniform1f(loc.zap, zap);
-  for (const [k] of FX)
+  for (const k of FX)
     gl.uniform1f(loc[k], on[k] || (zap && k !== 'roll' && k !== 'ghost') ? 1 : 0);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.activeTexture(gl.TEXTURE1);
@@ -312,7 +386,7 @@ function draw() {
 function loop(now) {
   requestAnimationFrame(loop);
   if (auto && now > nextAuto) {
-    const key = FX[Math.random() * FX.length | 0][0];
+    const key = FX[Math.random() * FX.length | 0];
     setFx(key, !on[key]);
     if (Math.random() < .35) seed = Math.random() * 90 + 1;
     nextAuto = now + (1.3 - $('spd').value) * (400 + Math.random() * 1600);
@@ -320,7 +394,7 @@ function loop(now) {
   if ($('review').hidden) draw();
   if (recorder) {
     const s = Math.floor((now - recStart) / 1000);
-    $('rec').textContent = '錄影 ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    $('rec').textContent = T('rec') + ' ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
 }
 canvas.addEventListener('webglcontextlost', e => e.preventDefault());
@@ -329,10 +403,10 @@ canvas.addEventListener('webglcontextrestored', initGL);
 /* ---------- 相機 ---------- */
 async function openCamera() {
   if (busy) return;
-  busy = true; $('msg').textContent = '';
+  busy = true; setMsg('');
   try {
     if (!navigator.mediaDevices?.getUserMedia)
-      throw Error('這個網址不能用相機。請用 https:// 開頭的網址，在 Safari 開啟。');
+      throw {name: 'Insecure'};
     stream?.getTracks().forEach(t => t.stop());
     const cam = {facingMode: facing, width: {ideal: 1280}, height: {ideal: 960}, frameRate: {ideal: 30}};
     try { stream = await navigator.mediaDevices.getUserMedia({video: cam, audio: true}); }
@@ -344,9 +418,7 @@ async function openCamera() {
   } catch (e) {
     $('start').hidden = false;
     $('shutter').disabled = $('flip').disabled = true;
-    $('msg').textContent =
-      e.name === 'NotAllowedError' ? '相機權限被拒絕。到「設定 › App › Safari › 相機」改成允許，再重新整理。' :
-      e.name === 'NotFoundError' ? '找不到相機。' : (e.message || '相機打不開，請再試一次。');
+    setMsg({Insecure:'insecure', NotAllowedError:'denied', NotFoundError:'notFound'}[e.name] || 'camFail');
   } finally { busy = false; }
 }
 $('go').onclick = openCamera;
@@ -365,9 +437,7 @@ document.addEventListener('visibilitychange', () => {
 /* ---------- 拍照、錄影 ---------- */
 $('mode').onclick = () => {
   videoMode = !videoMode;
-  $('mode').textContent = videoMode ? '切到拍照' : '切到錄影';
-  $('shutter').classList.toggle('video', videoMode);
-  $('shutter').setAttribute('aria-label', videoMode ? '開始錄影' : '拍照');
+  modeUi();
 };
 $('shutter').onclick = () => {
   if (recorder) stopRec();
@@ -376,7 +446,7 @@ $('shutter').onclick = () => {
 };
 
 function startRec() {
-  if (!window.MediaRecorder || !canvas.captureStream) return alert('這個瀏覽器不支援錄影，請把 iOS 更新到 14.5 以上。');
+  if (!window.MediaRecorder || !canvas.captureStream) return alert(T('noRec'));
   const type = ['video/mp4', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
   const out = canvas.captureStream(30);
   const drawn = out.getVideoTracks()[0];
@@ -392,14 +462,14 @@ function startRec() {
       if (chunks.length) review(new Blob(chunks, {type: mime}), mime.includes('mp4') ? 'mp4' : 'webm');
     };
     r.start();
-  } catch (e) { drawn.stop(); return alert('無法開始錄影：' + e.message); }
+  } catch (e) { drawn.stop(); return alert(T('recFail')); }
   recorder = r; recStart = performance.now(); recUi(true);
 }
 function stopRec() { if (recorder?.state !== 'inactive') recorder.stop(); }
 function recUi(active) {
   $('rec').hidden = !active;
   $('shutter').classList.toggle('on', active);
-  $('shutter').setAttribute('aria-label', active ? '停止錄影' : videoMode ? '開始錄影' : '拍照');
+  modeUi();
   $('mode').disabled = $('flip').disabled = active;
 }
 
@@ -411,7 +481,7 @@ function review(blob, ext) {
   const isPic = ext === 'jpg';
   $('shot').hidden = !isPic; $('clip').hidden = isPic;
   $(isPic ? 'shot' : 'clip').src = resultUrl;
-  $('hint').textContent = canShare() ? '按「儲存」，再選「儲存影像」或「儲存影片」，就會進相簿。' : '按「儲存」下載檔案。';
+  $('hint').textContent = T(canShare() ? 'hintShare' : 'hintDown');
   $('review').hidden = false;
 }
 const canShare = () => !!navigator.canShare?.({files: [result]});
@@ -426,17 +496,18 @@ $('discard').onclick = closeReview;
 $('save').onclick = async () => {
   if (canShare()) {
     try { await navigator.share({files: [result]}); closeReview(); }
-    catch (e) { if (e.name !== 'AbortError') $('hint').textContent = '儲存失敗，請再按一次。'; }
+    catch (e) { if (e.name !== 'AbortError') $('hint').textContent = T('saveFail'); }
   } else {
     const a = document.createElement('a');
     a.href = resultUrl; a.download = result.name; a.click();
   }
 };
 
+applyLang();
 try {
-  if (!gl) throw Error('這個瀏覽器不支援 WebGL。');
+  if (!gl) throw Error('no webgl');
   initGL(); requestAnimationFrame(loop);
-} catch (e) { $('go').hidden = true; $('msg').textContent = '特效無法啟動：' + e.message; }
+} catch (e) { $('go').hidden = true; setMsg('noGL'); console.error(e); }
 </script>
 </body>
 </html>
