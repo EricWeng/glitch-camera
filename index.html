@@ -96,8 +96,11 @@ button:disabled{opacity:.45}
 /* 控制抽屜：疊在觀景窗上，可以收起 */
 #dock{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;flex-direction:column;border-radius:12px 12px 0 0;
   background:linear-gradient(#30353ab0,#141618e0);box-shadow:inset 0 1px 0 #ffffff38}
-#grip{width:100%;height:30px;display:grid;place-items:center;flex:none}
-#grip i{width:46px;height:5px;border-radius:3px;background:var(--plate);box-shadow:0 1px 3px #000}
+#grip{width:100%;height:44px;display:grid;place-items:center;flex:none;touch-action:none}
+#grip span{display:flex;align-items:center;gap:7px;height:30px;padding:0 16px;border-radius:15px;white-space:nowrap;
+  background:var(--grain),var(--plate);box-shadow:0 1px 4px #000,inset 0 1px 0 #fff}
+#grip span::before{content:"";border:6px solid transparent;border-top:8px solid var(--ink);border-bottom:0}
+#dock.shut #grip span::before{border-top:0;border-bottom:8px solid var(--ink)}
 #controls{display:flex;flex-direction:column;gap:10px;padding:0 8px 10px;min-width:0}
 #finder.tight #lens,#finder.tight #source{visibility:hidden}
 #dock.shut{background:none;box-shadow:none}
@@ -170,8 +173,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
   #bottom .key{flex:0 0 auto;width:84px}
   #dock{left:auto;top:0;width:min(330px,66%);flex-direction:row;border-radius:12px 0 0 12px}
   #dock.shut{width:auto}
-  #grip{width:30px;height:100%}
-  #grip i{width:5px;height:46px}
+  #grip{width:44px;height:100%}
+  #grip span{writing-mode:vertical-rl;height:auto;width:30px;padding:16px 0}
+  #grip span::before,#dock.shut #grip span::before{border:6px solid transparent;border-left:8px solid var(--ink);border-right:0}
+  #dock.shut #grip span::before{border-left:0;border-right:8px solid var(--ink)}
   #controls{flex:1;justify-content:center;gap:9px;padding:8px 8px 8px 0}
   #shutter{width:60px;height:60px}
   #shutter::before{inset:7px}
@@ -210,7 +215,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
     </div>
     <input id="file" type="file" accept="image/*" hidden>
     <div id="dock" hidden>
-      <button id="grip" aria-expanded="true" aria-controls="controls"><i></i></button>
+      <button id="grip" aria-expanded="true" aria-controls="controls"><span id="gripTxt"></span></button>
       <div id="controls">
         <div id="dip"></div>
         <div class="row">
@@ -382,7 +387,7 @@ let recorder = null, recStart = 0, result = null, resultUrl = '', busy = false;
 const TEXT = {
   zh: {html:'zh-Hant', title:'短路相機',
     bend:'色偏', tear:'撕裂', smear:'拖線', bits:'位元', noise:'雜訊', ghost:'殘影', roll:'滾動', solar:'反轉',
-    credit:'製作 · Eric', tip:'在畫面上拖曳可以拉扯訊號，兩指開合可以調整彎曲', hideCtl:'收起控制面板', showCtl:'展開控制面板', lensGroup:'鏡頭', ultra:'超廣角鏡頭', wide:'主鏡頭', warp:'彎曲', mem:'記憶', load:'叫出', saveTo:'存到', memHint:'「存到」會覆蓋那一格。', saved:'已把目前設定存到 {n}', loaded:'已叫出 {n}', aLoad:'叫出設定 {n}', aEmpty:'設定 {n}（空）', aPut:'把目前設定存到 {n}', noStore:'這個瀏覽器無法保存設定（可能是私密瀏覽）。',go:'開啟相機', pick:'匯入圖片', toCam:'回到相機', badImage:'這張圖片打不開，請換一張。', flash:'畫面會快速閃動，對閃光敏感的人請避免使用。',
+    credit:'製作 · Eric', tip:'在畫面上拖曳可以拉扯訊號，兩指開合可以調整彎曲', hideCtl:'收起控制面板', showCtl:'展開控制面板', hideS:'收起', showS:'特效控制', lensGroup:'鏡頭', ultra:'超廣角鏡頭', wide:'主鏡頭', warp:'彎曲', mem:'記憶', load:'叫出', saveTo:'存到', memHint:'「存到」會覆蓋那一格。', saved:'已把目前設定存到 {n}', loaded:'已叫出 {n}', aLoad:'叫出設定 {n}', aEmpty:'設定 {n}（空）', aPut:'把目前設定存到 {n}', noStore:'這個瀏覽器無法保存設定（可能是私密瀏覽）。',go:'開啟相機', pick:'匯入圖片', toCam:'回到相機', badImage:'這張圖片打不開，請換一張。', flash:'畫面會快速閃動，對閃光敏感的人請避免使用。',
     amt:'強度', spd:'速度', auto:'自動亂跳', rewire:'重新接線', zap:'按住短路',
     mode:'切到錄影', modePhoto:'切到拍照', flip:'換鏡頭', discard:'丟掉', save:'儲存', rec:'錄影',
     aPhoto:'拍照', aRec:'開始錄影', aStop:'停止錄影', aView:'相機畫面', aShot:'剛拍的照片',
@@ -393,7 +398,7 @@ const TEXT = {
     noRec:'這個瀏覽器不支援錄影，請把 iOS 更新到 14.5 以上。', recFail:'無法開始錄影。', noGL:'特效無法啟動，這個瀏覽器可能不支援 WebGL。'},
   ja: {html:'ja', title:'グリッチカメラ',
     bend:'色ズレ', tear:'裂け', smear:'流れ', bits:'ビット', noise:'ノイズ', ghost:'残像', roll:'ロール', solar:'反転',
-    credit:'制作 · Eric', tip:'画面をドラッグすると信号を引っぱれます。ピンチで歪みを調整', hideCtl:'コントロールを隠す', showCtl:'コントロールを表示', lensGroup:'レンズ', ultra:'超広角レンズ', wide:'広角レンズ', warp:'歪み', mem:'メモリー', load:'呼出', saveTo:'保存', memHint:'「保存」はその番号を上書きします。', saved:'今の設定を {n} に保存しました', loaded:'{n} を呼び出しました', aLoad:'設定 {n} を呼び出す', aEmpty:'設定 {n}（空き）', aPut:'今の設定を {n} に保存', noStore:'このブラウザでは設定を保存できません（プライベートブラウズの可能性があります）。',go:'カメラを起動', pick:'画像を選ぶ', toCam:'カメラに戻る', badImage:'この画像を開けません。別の画像を選んでください。', flash:'画面が激しく点滅します。光の刺激に敏感な方は使用をお控えください。',
+    credit:'制作 · Eric', tip:'画面をドラッグすると信号を引っぱれます。ピンチで歪みを調整', hideCtl:'コントロールを隠す', showCtl:'コントロールを表示', hideS:'隠す', showS:'エフェクト操作', lensGroup:'レンズ', ultra:'超広角レンズ', wide:'広角レンズ', warp:'歪み', mem:'メモリー', load:'呼出', saveTo:'保存', memHint:'「保存」はその番号を上書きします。', saved:'今の設定を {n} に保存しました', loaded:'{n} を呼び出しました', aLoad:'設定 {n} を呼び出す', aEmpty:'設定 {n}（空き）', aPut:'今の設定を {n} に保存', noStore:'このブラウザでは設定を保存できません（プライベートブラウズの可能性があります）。',go:'カメラを起動', pick:'画像を選ぶ', toCam:'カメラに戻る', badImage:'この画像を開けません。別の画像を選んでください。', flash:'画面が激しく点滅します。光の刺激に敏感な方は使用をお控えください。',
     amt:'強さ', spd:'速さ', auto:'自動で暴走', rewire:'配線替え', zap:'押してショート',
     mode:'動画へ', modePhoto:'写真へ', flip:'カメラ切替', discard:'破棄', save:'保存', rec:'録画',
     aPhoto:'写真を撮る', aRec:'録画を開始', aStop:'録画を停止', aView:'カメラ映像', aShot:'撮影した写真',
@@ -404,7 +409,7 @@ const TEXT = {
     noRec:'このブラウザは録画に対応していません。iOSを14.5以降に更新してください。', recFail:'録画を開始できませんでした。', noGL:'エフェクトを起動できません。このブラウザはWebGLに対応していない可能性があります。'},
   en: {html:'en', title:'Short Circuit Camera',
     bend:'Color', tear:'Tear', smear:'Smear', bits:'Bits', noise:'Noise', ghost:'Ghost', roll:'Roll', solar:'Invert',
-    credit:'Made by Eric', tip:'Drag on the picture to pull the signal. Pinch to change the warp.', hideCtl:'Hide controls', showCtl:'Show controls', lensGroup:'Lens', ultra:'Ultra wide lens', wide:'Main lens', warp:'Warp', mem:'Presets', load:'Load', saveTo:'Save', memHint:'Save overwrites that slot.', saved:'Saved current settings to {n}', loaded:'Loaded {n}', aLoad:'Load preset {n}', aEmpty:'Preset {n} (empty)', aPut:'Save current settings to {n}', noStore:'This browser cannot keep presets (it may be in private browsing).',go:'Start camera', pick:'Import image', toCam:'Back to camera', badImage:'This image could not be opened. Choose another one.', flash:'The picture flashes rapidly. Avoid this if you are sensitive to flashing light.',
+    credit:'Made by Eric', tip:'Drag on the picture to pull the signal. Pinch to change the warp.', hideCtl:'Hide controls', showCtl:'Show controls', hideS:'Hide', showS:'Effects', lensGroup:'Lens', ultra:'Ultra wide lens', wide:'Main lens', warp:'Warp', mem:'Presets', load:'Load', saveTo:'Save', memHint:'Save overwrites that slot.', saved:'Saved current settings to {n}', loaded:'Loaded {n}', aLoad:'Load preset {n}', aEmpty:'Preset {n} (empty)', aPut:'Save current settings to {n}', noStore:'This browser cannot keep presets (it may be in private browsing).',go:'Start camera', pick:'Import image', toCam:'Back to camera', badImage:'This image could not be opened. Choose another one.', flash:'The picture flashes rapidly. Avoid this if you are sensitive to flashing light.',
     amt:'Amount', spd:'Speed', auto:'Auto glitch', rewire:'Rewire', zap:'Hold to short',
     mode:'Video', modePhoto:'Photo', flip:'Flip', discard:'Discard', save:'Save', rec:'REC',
     aPhoto:'Take photo', aRec:'Start recording', aStop:'Stop recording', aView:'Camera view', aShot:'Photo you just took',
@@ -473,13 +478,24 @@ function dockUi() {
   $('dock').classList.toggle('shut', dockShut);
   $('grip').setAttribute('aria-expanded', !dockShut);
   $('grip').setAttribute('aria-label', T(dockShut ? 'showCtl' : 'hideCtl'));
+  $('gripTxt').textContent = T(dockShut ? 'showS' : 'hideS');
   dockSize();
 }
-$('grip').onclick = () => {
-  dockShut = !dockShut;
+function setDock(shut) {
+  dockShut = shut;
   try { localStorage.setItem('dock', dockShut ? 'shut' : 'open'); } catch {}
   dockUi();
-};
+}
+// 點一下切換；也可以把它往外滑來收起、往裡滑來展開
+let gripFrom = null, gripSwiped = false;
+$('grip').addEventListener('pointerdown', e => { gripFrom = sideways.matches ? e.clientX : e.clientY; gripSwiped = false; });
+$('grip').addEventListener('pointermove', e => {
+  if (gripFrom === null || gripSwiped) return;
+  const d = (sideways.matches ? e.clientX : e.clientY) - gripFrom;
+  if (Math.abs(d) > 24) { gripSwiped = true; if (dockShut !== d > 0) setDock(d > 0); }
+});
+for (const n of ['pointerup', 'pointercancel']) $('grip').addEventListener(n, () => { gripFrom = null; });
+$('grip').onclick = () => { if (!gripSwiped) setDock(!dockShut); gripSwiped = false; };
 if (window.ResizeObserver) new ResizeObserver(dockSize).observe($('dock'));
 sideways.addEventListener?.('change', dockSize);
 
